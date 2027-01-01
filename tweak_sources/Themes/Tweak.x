@@ -1,7 +1,12 @@
-// Themes: icon themes in the format of SnowBoard, Anemone and WinterBoard (<theme>/IconBundles/<bundle identifier>.png).
+// Themes: icon themes in the format of SnowBoard, Anemone and WinterBoard (<theme>/IconBundles/<bundle identifier>.png),
+// and the icon masks of SnowBoard's Icon Masks extension
+// (<theme>/Bundles/com.apple.mobileicons.framework/AppIconMask*.png).
 // Written for jinsb; no code of those programs is in here. A theme is a folder in jinsb's Documents/Themes (Files app).
 // Its picture is laid over the icon's own one: nothing in SpringBoard's icon cache changes, a respring takes it all away.
+// A mask is put on the layer of the icon's image view, so it shapes themed and stock icons alike; the overlay above it
+// is a subview and is cut to the same shape. The original mask is kept and put back when the mask is turned off.
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #define TH "Themes"
@@ -16,6 +21,8 @@
 
 static NSDictionary<NSString *, NSString *> *thFiles;       // bundle identifier (lower case) -> picture
 static NSCache *thImages; static BOOL thMask = YES;
+static UIImage *thMaskImage;                                 // the theme's icon mask, nil = none
+static char thOrigMaskKey, thOwnMaskKey;                    // on the icon image view: its mask before ours, and ours
 static NSString *thFolder(void) { return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Themes"]; }
 
 // com.apple.mobilesafari-large@3x~iphone.png -> com.apple.mobilesafari
@@ -24,11 +31,29 @@ static NSString *thName(NSString *file) {
     for (NSString *end in @[ @"~iphone", @"~ipad", @"@3x", @"@2x", @"-large" ]) if ([n.lowercaseString hasSuffix:end]) n = [n substringToIndex:n.length - end.length];
     return n.lowercaseString;
 }
+// The mask of a theme: SnowBoard's Icon Masks extension keeps it in Bundles/com.apple.mobileicons.framework. A few
+// themes made for other engines have it at the top of the theme folder instead, with the same names.
+static UIImage *thReadMask(NSString *base) {
+    NSArray<NSString *> *names = @[
+        @"Bundles/com.apple.mobileicons.framework/AppIconMask@3x.png",
+        @"Bundles/com.apple.mobileicons.framework/AppIconMask@2x.png",
+        @"Bundles/com.apple.mobileicons.framework/AppIconMask.png",
+        @"AppIconMask@3x.png", @"AppIconMask@2x.png", @"AppIconMask.png",
+    ];
+    for (NSString *name in names) {
+        NSString *path = [base stringByAppendingPathComponent:name]; struct stat st;
+        if (stat(path.fileSystemRepresentation, &st) || !S_ISREG(st.st_mode)) continue;
+        UIImage *image = [UIImage imageWithContentsOfFile:path];
+        if (image) { NSLog(@"[Themes] icon mask: %@", name); return image; }
+    }
+    return nil;
+}
 static void thRead(void) {
-    NSMutableDictionary *files = [NSMutableDictionary dictionary], *sizes = [NSMutableDictionary dictionary]; thMask = YES;
+    NSMutableDictionary *files = [NSMutableDictionary dictionary], *sizes = [NSMutableDictionary dictionary]; thMask = YES; thMaskImage = nil;
     NSString *theme = rl_pref_string(TH, "theme"); if (!theme.length || [theme isEqualToString:@"None"]) { thFiles = nil; return; }
     NSString *base = [thFolder() stringByAppendingPathComponent:theme.lastPathComponent];
     id mask = [NSDictionary dictionaryWithContentsOfFile:[base stringByAppendingPathComponent:@"Info.plist"]][@"IB-MaskIcons"]; if (mask) thMask = [mask boolValue];
+    id masks = rl_pref(TH, "iconMasks"); if (!masks || [masks boolValue]) thMaskImage = thReadMask(base);
     NSString *icons = [base stringByAppendingPathComponent:@"IconBundles"];
     DIR *d = opendir(icons.fileSystemRepresentation); struct dirent *e;
     while (d && (e = readdir(d))) {
@@ -37,19 +62,49 @@ static void thRead(void) {
         if (size > [sizes[name] unsignedLongLongValue]) { files[name] = path; sizes[name] = @(size); }       // several sizes: the largest file
     }
     if (d) closedir(d);
-    thFiles = files; [thImages removeAllObjects]; NSLog(@"[Themes] %@: %lu icons%@", theme, (unsigned long)files.count, thMask ? @"" : @", in their own shape");
+    thFiles = files; [thImages removeAllObjects]; NSLog(@"[Themes] %@: %lu icons%@", theme, (unsigned long)files.count, thMaskImage ? @", icon mask" : thMask ? @"" : @", in their own shape");
+}
+// A mask layer over the icon's image view. The overlay picture is a subview of that view, so it is clipped by the same
+// mask. The image view may already have a mask of SpringBoard's own (the system icon shape): it is kept, and restored
+// when the theme's mask goes away.
+static void thMaskOn(UIView *under) {
+    CALayer *layer = under.layer; if (!layer) return;
+    CALayer *mine = (CALayer *)objc_getAssociatedObject(under, &thOwnMaskKey);
+    if (thMaskImage) {
+        CGImageRef cg = thMaskImage.CGImage; if (!cg) return;
+        if (!mine) {
+            objc_setAssociatedObject(under, &thOrigMaskKey, layer.mask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            mine = [CALayer layer];
+            objc_setAssociatedObject(under, &thOwnMaskKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        mine.frame = layer.bounds;
+        mine.contents = rl_object_for_pointer((const void *)cg);
+        layer.mask = mine;
+    } else if (mine) {
+        layer.mask = objc_getAssociatedObject(under, &thOrigMaskKey);
+        objc_setAssociatedObject(under, &thOwnMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(under, &thOrigMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+static void thMaskFor(UIView *view) {
+    @try { UIView *under = [view _iconImageView]; if (under) thMaskOn(under); } @catch (NSException *e) { NSLog(@"[Themes] mask: %@", e); }
 }
 static void thIcon(UIView *view) {
     @try {
-        UIView *under = [view _iconImageView]; if (!under) return; UIImageView *over = (UIImageView *)[under viewWithTag:TH_TAG];
+        UIView *under = [view _iconImageView]; if (!under) return;
+        thMaskOn(under);
+        UIImageView *over = (UIImageView *)[under viewWithTag:TH_TAG];
         id icon = [view icon]; NSString *bundle = thFiles.count && [icon isApplicationIcon] ? [icon applicationBundleID] : nil, *path = bundle.length ? thFiles[bundle.lowercaseString] : nil;
         if (!path) { if (over) [over removeFromSuperview]; return; }
         UIImage *image = [thImages objectForKey:path]; if (!image) { image = [UIImage imageWithContentsOfFile:path]; if (!image) return; [thImages setObject:image forKey:path]; }
         if (!over) {
             CGRect b = under.bounds; over = [[UIImageView alloc] initWithFrame:b]; over.tag = TH_TAG; over.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; over.contentMode = UIViewContentModeScaleToFill;
-            if (thMask) { over.layer.cornerRadius = b.size.width * 0.2637; over.layer.cornerCurve = kCACornerCurveContinuous; over.clipsToBounds = YES; }
             [under addSubview:over];
         }
+        // A mask of the theme gives the shape; the rounded corners of IB-MaskIcons are only the fallback.
+        if (thMaskImage) { over.layer.cornerRadius = 0; over.clipsToBounds = NO; }
+        else if (thMask) { over.layer.cornerRadius = under.bounds.size.width * 0.2637; over.layer.cornerCurve = kCACornerCurveContinuous; over.clipsToBounds = YES; }
+        else { over.layer.cornerRadius = 0; over.clipsToBounds = NO; }
         over.image = image;
     } @catch (NSException *e) { NSLog(@"[Themes] icon: %@", e); }
 }
@@ -57,14 +112,18 @@ static void thAll(void) { @try { for (UIView *v in rl_find_views("SBIconView")) 
 
 %hook SBIconView
 - (void)setIcon:(id)icon {
-    %orig; if (!thFiles.count) return;
+    %orig; if (!thFiles.count && !thMaskImage) return;
     UIView *me = (UIView *)self; dispatch_async(dispatch_get_main_queue(), ^{ thIcon(me); });
+}
+- (void)layoutSubviews {
+    %orig; if (!thMaskImage) return;                    // only the mask layer needs the view's new bounds
+    UIView *me = (UIView *)self; dispatch_async(dispatch_get_main_queue(), ^{ thMaskFor(me); });
 }
 %end
 
 %ctor {
     thImages = [NSCache new]; thRead();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (thFiles.count) thAll(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (thFiles.count || thMaskImage) thAll(); });
     rl_pref_changed(TH, ^{ thRead(); thAll(); });
     %init;
 }
