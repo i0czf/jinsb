@@ -32,7 +32,7 @@ static UIImage *thShadowImage;                               // transparent icon
 static NSCache *thShadowImages;                              // name -> shadow image
 static char thOrigMaskKey, thOwnMaskKey;                    // on the icon image view: its mask before ours, and ours
 static BOOL thShowShadow;
-static double thShadowOpacity = 0.35, thShadowBlur = 6.0, thShadowY = 3.0;
+static double thShadowOpacity = 0.45, thShadowBlur = 4.0;
 static char thShadowKey;                                     // on SBIconView: the dark view behind the icon
 static NSString *thFolder(void) { return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Themes"]; }
 // A picture in this app's bundle (the tweak runs in the app; SpringBoard reads the file through the bridge).
@@ -84,9 +84,8 @@ static UIImage *thReadOverlay(NSString *base) {
 }
 static void thRead(void) {
     id shadowPref = rl_pref(TH, "iconShadow"); thShowShadow = shadowPref ? [shadowPref boolValue] : YES;
-    id opacityPref = rl_pref(TH, "shadowOpacity"); thShadowOpacity = (opacityPref ? [opacityPref doubleValue] : 35.0) / 100.0;
-    id blurPref = rl_pref(TH, "shadowBlur"); thShadowBlur = blurPref ? [blurPref doubleValue] : 6.0;
-    id yPref = rl_pref(TH, "shadowY"); thShadowY = yPref ? [yPref doubleValue] : 3.0;
+    id opacityPref = rl_pref(TH, "shadowOpacity"); thShadowOpacity = (opacityPref ? [opacityPref doubleValue] : 45.0) / 100.0;
+    id blurPref = rl_pref(TH, "shadowBlur"); thShadowBlur = blurPref ? [blurPref doubleValue] : 4.0;
     if (thShadowOpacity < 0.0) thShadowOpacity = 0.0; if (thShadowOpacity > 1.0) thShadowOpacity = 1.0;
     if (thShadowBlur < 0.0) thShadowBlur = 0.0;
     int shadowBlur = (int)(thShadowBlur + 0.5); if (shadowBlur < 2) shadowBlur = 2; if (shadowBlur > 20) shadowBlur = 20; if (shadowBlur & 1) shadowBlur = shadowBlur < 19 ? shadowBlur + 1 : 20;
@@ -97,7 +96,7 @@ static void thRead(void) {
         if (path) { thShadowImage = [thShadowImages objectForKey:name]; if (!thShadowImage) { thShadowImage = [UIImage imageWithContentsOfFile:path]; if (thShadowImage) [thShadowImages setObject:thShadowImage forKey:name]; } }
         if (!thShadowImage) NSLog(@"[Themes] shadow image missing: %@", name);
     }
-    if (thShowShadow) NSLog(@"[Themes] icon shadow: %.0f%%, blur %d pt, down %.1f pt", thShadowOpacity * 100.0, shadowBlur, thShadowY);
+    if (thShowShadow) NSLog(@"[Themes] icon shadow: %.0f%%, blur %d pt, down 2.0 pt", thShadowOpacity * 100.0, shadowBlur);
     NSMutableDictionary *files = [NSMutableDictionary dictionary], *sizes = [NSMutableDictionary dictionary]; thMask = YES; thMaskImage = nil; thOverlayImage = nil;
     NSString *theme = rl_pref_string(TH, "theme"); if (!theme.length || [theme isEqualToString:@"None"]) { thFiles = nil; return; }
     NSString *base = [thFolder() stringByAppendingPathComponent:theme.lastPathComponent];
@@ -159,10 +158,10 @@ static void thShadowOn(UIView *view, UIView *under) {
         shadow.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(view, &thShadowKey, shadow, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // The picture is 384 px (128 pt at @3x) with the 180 px (60 pt) icon shape 102 px (34 pt) inside each edge.
+    // The picture is 384 px (128 pt at @3x) with the 180 px (60 pt) icon shape 102 px (34 pt) inside each edge. The
+    // downward offset is already in the picture; the picture itself stays aligned with the icon (no gap).
     CGFloat pad = under.bounds.size.width * (102.0 / 180.0);
     CGRect f = CGRectInset(under.frame, -pad, -pad);
-    f.origin.y += thShadowY;
     if (!CGRectEqualToRect(shadow.frame, f)) shadow.frame = f;
     if (shadow.superview != parent) { [shadow removeFromSuperview]; [parent insertSubview:shadow belowSubview:under]; }
     shadow.image = thShadowImage;

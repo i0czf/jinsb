@@ -139,7 +139,6 @@
 "Icon shadow" = "图标阴影";
 "Shadow opacity (%)" = "阴影不透明度（%）";
 "Shadow blur (pt)" = "阴影模糊（pt）";
-"Shadow offset down (pt)" = "阴影下移（pt）";
 "The icon shadow is drawn under every icon. Opacity 0 hides it." = "图标阴影绘制在每个图标下方；不透明度设为 0 可隐藏。";
 "Holding the button does what is set in iOS. For \"App\" enter the bundle identifier (com.google.ios.youtube), for \"Shortcut\" its name." = "长按仍执行 iOS 中的设置。选择“App”时填写 Bundle ID（com.google.ios.youtube），选择“快捷指令”时填写其名称。";
 "A long swipe up that starts on the keyboard opens the list over any app, or give the Action button \"ClipLog\". Tap an entry to copy it again; swipe it for favourites and delete. Everything copied is kept, passwords too, unless the app marks them. The list stays on this device, in jinsb's folder." = "在任意 App 中从键盘上开始长距离上滑即可打开列表，也可将操作按钮设为“ClipLog”。点按条目可重新拷贝，左滑可收藏或删除。所有拷贝的内容都会保留，包括密码（除非 App 已标记）。列表仅保存在本设备的 jinsb 文件夹中。";
