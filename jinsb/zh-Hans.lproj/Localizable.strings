@@ -137,6 +137,12 @@
 "Icon masks from the theme" = "使用主题的图标遮罩";
 "Icon effects from the theme" = "使用主题的图标特效";
 "Icon shadow" = "图标阴影";
+"Swipe up on an icon" = "在图标上向上滑动";
+"Add to the icon's menu" = "添加到图标菜单";
+"Appearance" = "外观";
+"Dark" = "深色";
+"Light" = "浅色";
+"View and access an app's data from its Home Screen icon: version and size, icon name, badge, data/cache cleanup, offload, permission reset and container folders. Ported from fouadraheb/AppData." = "在主屏幕图标上查看和访问 App 数据：版本和大小、图标名称、角标、数据/缓存清理、卸载、权限重置和容器目录。移植自 fouadraheb/AppData。";
 "Shadow opacity (%)" = "阴影不透明度（%）";
 "Shadow blur (pt)" = "阴影模糊（pt）";
 "The icon shadow is drawn under every icon. Opacity 0 hides it." = "图标阴影绘制在每个图标下方；不透明度设为 0 可隐藏。";

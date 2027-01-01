@@ -122,7 +122,7 @@ Ltmp140:
 	.section	__TEXT,__literal8,8byte_literals
 	.p2align	3, 0x0                          ; -- Begin function thRead
 lCPI1_0:
-	.quad	0x4046800000000000              ; double 45
+	.quad	0x4041800000000000              ; double 35
 	.section	__TEXT,__text,regular,pure_instructions
 	.p2align	2
 _thRead:                                ; @thRead
@@ -231,7 +231,7 @@ Lloh34:
 	bl	_objc_msgSend
 	b	LBB1_9
 LBB1_8:
-	fmov	d0, #4.00000000
+	fmov	d0, #2.00000000
 LBB1_9:
 	ldr	d2, [x24, _thShadowOpacity@PAGEOFF]
 	movi.2d	v1, #0000000000000000
@@ -3605,7 +3605,7 @@ _OBJC_SELECTOR_REFERENCES_.14:
 	.section	__DATA,__data
 	.p2align	3, 0x0                          ; @thShadowOpacity
 _thShadowOpacity:
-	.quad	0x3fdccccccccccccd              ; double 0.45000000000000001
+	.quad	0x3fd6666666666666              ; double 0.34999999999999998
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.15:                              ; @.str.15

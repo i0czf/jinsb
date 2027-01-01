@@ -26,6 +26,7 @@ iOS 27.0 - 27.2.1, and the betas from 27.0 beta 3 to 27.2.
 | RealActionButton | one press and two presses of the Action button do what you choose; holding it stays as set in iOS |
 | ClipLog | history of copied text and images, opened with a swipe up on the keyboard |
 | Themes | icon themes, masks, effects and an icon shadow, from the Files app: jinsb/Themes |
+| AppData | app data, cache cleanup, badge, icon name, container folders and offload from the icon (ported from fouadraheb/AppData) |
 | Fonts | another font for SpringBoard: one that iOS has, or your own from the Files app: jinsb/Fonts |
 | KeyboardStyle | black keyboard, or a picture or colour behind the keys, in all apps; pictures from the Files app: jinsb/Keyboard |
 
@@ -58,3 +59,5 @@ A source of your own: `source_template/`.
 ## Licence
 
 terminus is GPL-3.0. Its third-party parts and the tweak sources keep their own licences. `jinsb/Cylinder` is from [ios-cylinder](https://github.com/vishalvinjapuri/ios-cylinder) (AGPL-3.0), with Lua (MIT) and the effect scripts of Cylinder and Cylinder Reborn (MIT); the licence texts are in that folder.
+
+The AppData port in `tweak_sources/AppData` is from [jbjfnb666/jinsb-ports](https://github.com/jbjfnb666/jinsb-ports), a jinsb port of [Fouad Raheb's AppData](https://github.com/FouadRaheb/AppData) (MIT).
