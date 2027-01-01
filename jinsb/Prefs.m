@@ -15,7 +15,9 @@ static BOOL theme_has_content(NSString *folder, NSFileManager *fm) {
     for (NSString *name in @[ @"Bundles/com.apple.mobileicons.framework/AppIconMask@3x.png",
                               @"Bundles/com.apple.mobileicons.framework/AppIconMask@2x.png",
                               @"Bundles/com.apple.mobileicons.framework/AppIconMask.png",
-                              @"AppIconMask@3x.png", @"AppIconMask@2x.png", @"AppIconMask.png" ])
+                              @"AppIconMask@3x.png", @"AppIconMask@2x.png", @"AppIconMask.png",
+                              @"AnemoneEffects/iPhoneOverlay@3x.png", @"AnemoneEffects/iPhoneOverlay@2x.png",
+                              @"AnemoneEffects/iPhoneOverlay.png" ])
         if ([fm fileExistsAtPath:[folder stringByAppendingPathComponent:name]]) return YES;
     return NO;
 }
@@ -94,7 +96,8 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
         @"Themes": @[
             row(@"theme", @"Theme", PrefChoice, @"None", @{ @"options": theme_options() }),
             SW(@"iconMasks", @"Icon masks from the theme", YES),
-            NOTE(@"Icon themes made for SnowBoard or Anemone. In the Files app put the theme's folder (one with \"IconBundles\" or \"Bundles/com.apple.mobileicons.framework/AppIconMask*.png\") into On My iPhone > jinsb > Themes, then open this app again. Icons on the home screen, in the dock and in the App Library change, including the shapes made by the theme's icon mask; folder previews do not."),
+            SW(@"iconEffects", @"Icon effects from the theme", YES),
+            NOTE(@"Icon themes made for SnowBoard or Anemone. In the Files app put the theme's folder (one with \"IconBundles\", \"Bundles/com.apple.mobileicons.framework/AppIconMask*.png\" or \"AnemoneEffects/iPhoneOverlay*.png\") into On My iPhone > jinsb > Themes, then open this app again. Icons on the home screen, in the dock and in the App Library change, including the shapes made by the theme's icon mask and the overlay of its icon effect; folder previews do not."),
         ],
         @"Fonts": @[
             row(@"font", @"Font", PrefChoice, @"None", @{ @"options": jinsb_font_options() }),

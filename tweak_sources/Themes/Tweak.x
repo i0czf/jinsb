@@ -1,6 +1,7 @@
 // Themes: icon themes in the format of SnowBoard, Anemone and WinterBoard (<theme>/IconBundles/<bundle identifier>.png),
-// and the icon masks of SnowBoard's Icon Masks extension
-// (<theme>/Bundles/com.apple.mobileicons.framework/AppIconMask*.png).
+// the icon masks of SnowBoard's Icon Masks extension
+// (<theme>/Bundles/com.apple.mobileicons.framework/AppIconMask*.png), and the icon effects of SnowBoard / Anemone
+// (<theme>/AnemoneEffects/iPhoneOverlay*.png).
 // Written for jinsb; no code of those programs is in here. A theme is a folder in jinsb's Documents/Themes (Files app).
 // Its picture is laid over the icon's own one: nothing in SpringBoard's icon cache changes, a respring takes it all away.
 // A mask is put on the layer of the icon's image view, so it shapes themed and stock icons alike; the overlay above it
@@ -11,6 +12,7 @@
 #include <sys/stat.h>
 #define TH "Themes"
 #define TH_TAG 0x54484D
+#define TH_FX_TAG 0x54484658
 
 @interface UIView (Themes)
 - (id)icon; - (UIView *)_iconImageView;
@@ -22,6 +24,7 @@
 static NSDictionary<NSString *, NSString *> *thFiles;       // bundle identifier (lower case) -> picture
 static NSCache *thImages; static BOOL thMask = YES;
 static UIImage *thMaskImage;                                 // the theme's icon mask, nil = none
+static UIImage *thOverlayImage;                              // AnemoneEffects/iPhoneOverlay*.png, nil = none
 static char thOrigMaskKey, thOwnMaskKey;                    // on the icon image view: its mask before ours, and ours
 static NSString *thFolder(void) { return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Themes"]; }
 
@@ -31,29 +34,47 @@ static NSString *thName(NSString *file) {
     for (NSString *end in @[ @"~iphone", @"~ipad", @"@3x", @"@2x", @"-large" ]) if ([n.lowercaseString hasSuffix:end]) n = [n substringToIndex:n.length - end.length];
     return n.lowercaseString;
 }
-// The mask of a theme: SnowBoard's Icon Masks extension keeps it in Bundles/com.apple.mobileicons.framework. A few
-// themes made for other engines have it at the top of the theme folder instead, with the same names.
-static UIImage *thReadMask(NSString *base) {
-    NSArray<NSString *> *names = @[
-        @"Bundles/com.apple.mobileicons.framework/AppIconMask@3x.png",
-        @"Bundles/com.apple.mobileicons.framework/AppIconMask@2x.png",
-        @"Bundles/com.apple.mobileicons.framework/AppIconMask.png",
-        @"AppIconMask@3x.png", @"AppIconMask@2x.png", @"AppIconMask.png",
-    ];
+static UIImage *thReadImage(NSString *base, NSArray<NSString *> *names, NSString *__autoreleasing *found) {
     for (NSString *name in names) {
         NSString *path = [base stringByAppendingPathComponent:name]; struct stat st;
         if (stat(path.fileSystemRepresentation, &st) || !S_ISREG(st.st_mode)) continue;
         UIImage *image = [UIImage imageWithContentsOfFile:path];
-        if (image) { NSLog(@"[Themes] icon mask: %@", name); return image; }
+        if (image) { if (found) *found = name; return image; }
     }
     return nil;
 }
+// The mask of a theme: SnowBoard's Icon Masks extension keeps it in Bundles/com.apple.mobileicons.framework. A few
+// themes made for other engines have it at the top of the theme folder instead, with the same names.
+static UIImage *thReadMask(NSString *base) {
+    NSString *name = nil;
+    UIImage *image = thReadImage(base, @[
+        @"Bundles/com.apple.mobileicons.framework/AppIconMask@3x.png",
+        @"Bundles/com.apple.mobileicons.framework/AppIconMask@2x.png",
+        @"Bundles/com.apple.mobileicons.framework/AppIconMask.png",
+        @"AppIconMask@3x.png", @"AppIconMask@2x.png", @"AppIconMask.png",
+    ], &name);
+    if (image) NSLog(@"[Themes] icon mask: %@", name);
+    return image;
+}
+// Anemone's icon effects (SnowBoard's Icon Effects extension reads the same files): a picture laid over every icon,
+// above the icon theme's own picture. iPhoneOverlay is the transparent 3D / glass layer a theme adds.
+static UIImage *thReadOverlay(NSString *base) {
+    NSString *name = nil;
+    UIImage *image = thReadImage(base, @[
+        @"AnemoneEffects/iPhoneOverlay@3x.png",
+        @"AnemoneEffects/iPhoneOverlay@2x.png",
+        @"AnemoneEffects/iPhoneOverlay.png",
+    ], &name);
+    if (image) NSLog(@"[Themes] icon effect: %@", name);
+    return image;
+}
 static void thRead(void) {
-    NSMutableDictionary *files = [NSMutableDictionary dictionary], *sizes = [NSMutableDictionary dictionary]; thMask = YES; thMaskImage = nil;
+    NSMutableDictionary *files = [NSMutableDictionary dictionary], *sizes = [NSMutableDictionary dictionary]; thMask = YES; thMaskImage = nil; thOverlayImage = nil;
     NSString *theme = rl_pref_string(TH, "theme"); if (!theme.length || [theme isEqualToString:@"None"]) { thFiles = nil; return; }
     NSString *base = [thFolder() stringByAppendingPathComponent:theme.lastPathComponent];
     id mask = [NSDictionary dictionaryWithContentsOfFile:[base stringByAppendingPathComponent:@"Info.plist"]][@"IB-MaskIcons"]; if (mask) thMask = [mask boolValue];
     id masks = rl_pref(TH, "iconMasks"); if (!masks || [masks boolValue]) thMaskImage = thReadMask(base);
+    id effects = rl_pref(TH, "iconEffects"); if (!effects || [effects boolValue]) thOverlayImage = thReadOverlay(base);
     NSString *icons = [base stringByAppendingPathComponent:@"IconBundles"];
     DIR *d = opendir(icons.fileSystemRepresentation); struct dirent *e;
     while (d && (e = readdir(d))) {
@@ -62,7 +83,12 @@ static void thRead(void) {
         if (size > [sizes[name] unsignedLongLongValue]) { files[name] = path; sizes[name] = @(size); }       // several sizes: the largest file
     }
     if (d) closedir(d);
-    thFiles = files; [thImages removeAllObjects]; NSLog(@"[Themes] %@: %lu icons%@", theme, (unsigned long)files.count, thMaskImage ? @", icon mask" : thMask ? @"" : @", in their own shape");
+    thFiles = files; [thImages removeAllObjects];
+    NSMutableString *extra = [NSMutableString string];
+    if (thMaskImage) [extra appendString:@", icon mask"];
+    if (thOverlayImage) [extra appendString:@", icon effect"];
+    if (!extra.length && !thMask) [extra appendString:@", in their own shape"];
+    NSLog(@"[Themes] %@: %lu icons%@", theme, (unsigned long)files.count, extra);
 }
 // A mask layer over the icon's image view. The overlay picture is a subview of that view, so it is clipped by the same
 // mask. The image view may already have a mask of SpringBoard's own (the system icon shape): it is kept, and restored
@@ -89,30 +115,48 @@ static void thMaskOn(UIView *under) {
 static void thMaskFor(UIView *view) {
     @try { UIView *under = [view _iconImageView]; if (under) thMaskOn(under); } @catch (NSException *e) { NSLog(@"[Themes] mask: %@", e); }
 }
+// The AnemoneEffects overlay is the last subview of the icon's image view: above the stock icon and above the theme's
+// own icon picture. Its transparency is the effect; it is not a shape mask.
+static void thEffectOn(UIView *under) {
+    UIImageView *fx = (UIImageView *)[under viewWithTag:TH_FX_TAG];
+    if (thOverlayImage) {
+        if (!fx) {
+            CGRect b = under.bounds; fx = [[UIImageView alloc] initWithFrame:b]; fx.tag = TH_FX_TAG;
+            fx.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            fx.contentMode = UIViewContentModeScaleToFill; fx.userInteractionEnabled = NO;
+            [under addSubview:fx];
+        }
+        fx.image = thOverlayImage;
+        [under bringSubviewToFront:fx];
+    } else if (fx) [fx removeFromSuperview];
+}
 static void thIcon(UIView *view) {
     @try {
         UIView *under = [view _iconImageView]; if (!under) return;
         thMaskOn(under);
         UIImageView *over = (UIImageView *)[under viewWithTag:TH_TAG];
         id icon = [view icon]; NSString *bundle = thFiles.count && [icon isApplicationIcon] ? [icon applicationBundleID] : nil, *path = bundle.length ? thFiles[bundle.lowercaseString] : nil;
-        if (!path) { if (over) [over removeFromSuperview]; return; }
-        UIImage *image = [thImages objectForKey:path]; if (!image) { image = [UIImage imageWithContentsOfFile:path]; if (!image) return; [thImages setObject:image forKey:path]; }
-        if (!over) {
-            CGRect b = under.bounds; over = [[UIImageView alloc] initWithFrame:b]; over.tag = TH_TAG; over.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; over.contentMode = UIViewContentModeScaleToFill;
-            [under addSubview:over];
-        }
-        // A mask of the theme gives the shape; the rounded corners of IB-MaskIcons are only the fallback.
-        if (thMaskImage) { over.layer.cornerRadius = 0; over.clipsToBounds = NO; }
-        else if (thMask) { over.layer.cornerRadius = under.bounds.size.width * 0.2637; over.layer.cornerCurve = kCACornerCurveContinuous; over.clipsToBounds = YES; }
-        else { over.layer.cornerRadius = 0; over.clipsToBounds = NO; }
-        over.image = image;
+        UIImage *image = path ? [thImages objectForKey:path] : nil;
+        if (path && !image) { image = [UIImage imageWithContentsOfFile:path]; if (image) [thImages setObject:image forKey:path]; }
+        if (image) {
+            if (!over) {
+                CGRect b = under.bounds; over = [[UIImageView alloc] initWithFrame:b]; over.tag = TH_TAG; over.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; over.contentMode = UIViewContentModeScaleToFill;
+                [under addSubview:over];
+            }
+            // A mask of the theme gives the shape; the rounded corners of IB-MaskIcons are only the fallback.
+            if (thMaskImage) { over.layer.cornerRadius = 0; over.clipsToBounds = NO; }
+            else if (thMask) { over.layer.cornerRadius = under.bounds.size.width * 0.2637; over.layer.cornerCurve = kCACornerCurveContinuous; over.clipsToBounds = YES; }
+            else { over.layer.cornerRadius = 0; over.clipsToBounds = NO; }
+            over.image = image;
+        } else if (over) [over removeFromSuperview];
+        thEffectOn(under);
     } @catch (NSException *e) { NSLog(@"[Themes] icon: %@", e); }
 }
 static void thAll(void) { @try { for (UIView *v in rl_find_views("SBIconView")) thIcon(v); } @catch (NSException *e) { NSLog(@"[Themes] %@", e); } }
 
 %hook SBIconView
 - (void)setIcon:(id)icon {
-    %orig; if (!thFiles.count && !thMaskImage) return;
+    %orig; if (!thFiles.count && !thMaskImage && !thOverlayImage) return;
     UIView *me = (UIView *)self; dispatch_async(dispatch_get_main_queue(), ^{ thIcon(me); });
 }
 - (void)layoutSubviews {
@@ -123,7 +167,7 @@ static void thAll(void) { @try { for (UIView *v in rl_find_views("SBIconView")) 
 
 %ctor {
     thImages = [NSCache new]; thRead();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (thFiles.count || thMaskImage) thAll(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (thFiles.count || thMaskImage || thOverlayImage) thAll(); });
     rl_pref_changed(TH, ^{ thRead(); thAll(); });
     %init;
 }
