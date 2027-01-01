@@ -97,6 +97,11 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             row(@"theme", @"Theme", PrefChoice, @"None", @{ @"options": theme_options() }),
             SW(@"iconMasks", @"Icon masks from the theme", YES),
             SW(@"iconEffects", @"Icon effects from the theme", YES),
+            SW(@"iconShadow", @"Icon shadow", YES),
+            SL(@"shadowOpacity", @"Shadow opacity (%)", 35, 0, 100, 5),
+            SL(@"shadowBlur", @"Shadow blur (pt)", 6, 0, 20, 1),
+            SL(@"shadowY", @"Shadow offset down (pt)", 3, -10, 10, 1),
+            NOTE(@"The icon shadow is drawn under every icon. Opacity 0 hides it."),
             NOTE(@"Icon themes made for SnowBoard or Anemone. In the Files app put the theme's folder (one with \"IconBundles\", \"Bundles/com.apple.mobileicons.framework/AppIconMask*.png\" or \"AnemoneEffects/iPhoneOverlay*.png\") into On My iPhone > jinsb > Themes, then open this app again. Icons on the home screen, in the dock and in the App Library change, including the shapes made by the theme's icon mask and the overlay of its icon effect; folder previews do not."),
         ],
         @"Fonts": @[

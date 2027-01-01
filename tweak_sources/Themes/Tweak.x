@@ -6,6 +6,7 @@
 // Its picture is laid over the icon's own one: nothing in SpringBoard's icon cache changes, a respring takes it all away.
 // A mask is put on the layer of the icon's image view, so it shapes themed and stock icons alike; the overlay above it
 // is a subview and is cut to the same shape. The original mask is kept and put back when the mask is turned off.
+// The icon shadow is a dark rounded view behind the icon's image view whose own layer casts the shadow.
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include <dirent.h>
@@ -26,6 +27,9 @@ static NSCache *thImages; static BOOL thMask = YES;
 static UIImage *thMaskImage;                                 // the theme's icon mask, nil = none
 static UIImage *thOverlayImage;                              // AnemoneEffects/iPhoneOverlay*.png, nil = none
 static char thOrigMaskKey, thOwnMaskKey;                    // on the icon image view: its mask before ours, and ours
+static BOOL thShowShadow;
+static double thShadowOpacity = 0.35, thShadowBlur = 6.0, thShadowY = 3.0;
+static char thShadowKey;                                     // on SBIconView: the dark view behind the icon
 static NSString *thFolder(void) { return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Themes"]; }
 
 // com.apple.mobilesafari-large@3x~iphone.png -> com.apple.mobilesafari
@@ -69,6 +73,13 @@ static UIImage *thReadOverlay(NSString *base) {
     return image;
 }
 static void thRead(void) {
+    id shadowPref = rl_pref(TH, "iconShadow"); thShowShadow = shadowPref ? [shadowPref boolValue] : YES;
+    id opacityPref = rl_pref(TH, "shadowOpacity"); thShadowOpacity = (opacityPref ? [opacityPref doubleValue] : 35.0) / 100.0;
+    id blurPref = rl_pref(TH, "shadowBlur"); thShadowBlur = blurPref ? [blurPref doubleValue] : 6.0;
+    id yPref = rl_pref(TH, "shadowY"); thShadowY = yPref ? [yPref doubleValue] : 3.0;
+    if (thShadowOpacity < 0.0) thShadowOpacity = 0.0; if (thShadowOpacity > 1.0) thShadowOpacity = 1.0;
+    if (thShadowBlur < 0.0) thShadowBlur = 0.0;
+    if (thShowShadow) NSLog(@"[Themes] icon shadow: %.0f%%, blur %.1f pt, down %.1f pt", thShadowOpacity * 100.0, thShadowBlur, thShadowY);
     NSMutableDictionary *files = [NSMutableDictionary dictionary], *sizes = [NSMutableDictionary dictionary]; thMask = YES; thMaskImage = nil; thOverlayImage = nil;
     NSString *theme = rl_pref_string(TH, "theme"); if (!theme.length || [theme isEqualToString:@"None"]) { thFiles = nil; return; }
     NSString *base = [thFolder() stringByAppendingPathComponent:theme.lastPathComponent];
@@ -115,6 +126,33 @@ static void thMaskOn(UIView *under) {
 static void thMaskFor(UIView *view) {
     @try { UIView *under = [view _iconImageView]; if (under) thMaskOn(under); } @catch (NSException *e) { NSLog(@"[Themes] mask: %@", e); }
 }
+// A solid dark rounded view of the icon's size, below the icon's image view. The icon hides the view itself; only the
+// shadow of its layer is seen, outside the icon. Its own rounded background gives the shadow the icon's shape.
+static void thShadowOn(UIView *view, UIView *under) {
+    UIView *shadow = (UIView *)objc_getAssociatedObject(view, &thShadowKey);
+    if (!thShowShadow || thShadowOpacity <= 0.0) {
+        if (shadow) { [shadow removeFromSuperview]; objc_setAssociatedObject(view, &thShadowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        return;
+    }
+    UIView *parent = under.superview; if (!parent) return;
+    if (!shadow) {
+        shadow = [[UIView alloc] initWithFrame:under.frame];
+        shadow.backgroundColor = [UIColor blackColor]; shadow.userInteractionEnabled = NO;
+        shadow.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        objc_setAssociatedObject(view, &thShadowKey, shadow, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGRect f = under.frame;
+    if (!CGRectEqualToRect(shadow.frame, f)) shadow.frame = f;
+    if (shadow.superview != parent) { [shadow removeFromSuperview]; [parent insertSubview:shadow belowSubview:under]; }
+    CALayer *layer = shadow.layer;
+    layer.cornerRadius = under.bounds.size.width * 0.2237;
+    layer.shadowOpacity = (float)thShadowOpacity;
+    layer.shadowRadius = (float)thShadowBlur;
+    layer.shadowOffset = CGSizeMake(0, thShadowY);
+}
+static void thShadowFor(UIView *view) {
+    @try { UIView *under = [view _iconImageView]; if (under) thShadowOn(view, under); } @catch (NSException *e) { NSLog(@"[Themes] shadow: %@", e); }
+}
 // The AnemoneEffects overlay is the last subview of the icon's image view: above the stock icon and above the theme's
 // own icon picture. Its transparency is the effect; it is not a shape mask.
 static void thEffectOn(UIView *under) {
@@ -134,6 +172,7 @@ static void thIcon(UIView *view) {
     @try {
         UIView *under = [view _iconImageView]; if (!under) return;
         thMaskOn(under);
+        thShadowOn(view, under);
         UIImageView *over = (UIImageView *)[under viewWithTag:TH_TAG];
         id icon = [view icon]; NSString *bundle = thFiles.count && [icon isApplicationIcon] ? [icon applicationBundleID] : nil, *path = bundle.length ? thFiles[bundle.lowercaseString] : nil;
         UIImage *image = path ? [thImages objectForKey:path] : nil;
@@ -156,18 +195,18 @@ static void thAll(void) { @try { for (UIView *v in rl_find_views("SBIconView")) 
 
 %hook SBIconView
 - (void)setIcon:(id)icon {
-    %orig; if (!thFiles.count && !thMaskImage && !thOverlayImage) return;
+    %orig; if (!thFiles.count && !thMaskImage && !thOverlayImage && !thShowShadow) return;
     UIView *me = (UIView *)self; dispatch_async(dispatch_get_main_queue(), ^{ thIcon(me); });
 }
 - (void)layoutSubviews {
-    %orig; if (!thMaskImage) return;                    // only the mask layer needs the view's new bounds
-    UIView *me = (UIView *)self; dispatch_async(dispatch_get_main_queue(), ^{ thMaskFor(me); });
+    %orig; if (!thMaskImage && !thShowShadow) return;   // only the mask layer and the shadow need the view's new bounds
+    UIView *me = (UIView *)self; dispatch_async(dispatch_get_main_queue(), ^{ thMaskFor(me); thShadowFor(me); });
 }
 %end
 
 %ctor {
     thImages = [NSCache new]; thRead();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (thFiles.count || thMaskImage || thOverlayImage) thAll(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (thFiles.count || thMaskImage || thOverlayImage || thShowShadow) thAll(); });
     rl_pref_changed(TH, ^{ thRead(); thAll(); });
     %init;
 }

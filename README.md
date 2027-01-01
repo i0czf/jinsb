@@ -25,7 +25,7 @@ iOS 27.0 - 27.2.1, and the betas from 27.0 beta 3 to 27.2.
 | Cylinder | page effects on the home screen |
 | RealActionButton | one press and two presses of the Action button do what you choose; holding it stays as set in iOS |
 | ClipLog | history of copied text and images, opened with a swipe up on the keyboard |
-| Themes | icon themes, icon masks and icon effects in the SnowBoard / Anemone format, from the Files app: jinsb/Themes |
+| Themes | icon themes, masks, effects and an icon shadow, from the Files app: jinsb/Themes |
 | Fonts | another font for SpringBoard: one that iOS has, or your own from the Files app: jinsb/Fonts |
 | KeyboardStyle | black keyboard, or a picture or colour behind the keys, in all apps; pictures from the Files app: jinsb/Keyboard |
 
