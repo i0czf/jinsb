@@ -6,11 +6,13 @@
 // Its picture is laid over the icon's own one: nothing in SpringBoard's icon cache changes, a respring takes it all away.
 // A mask is put on the layer of the icon's image view, so it shapes themed and stock icons alike; the overlay above it
 // is a subview and is cut to the same shape. The original mask is kept and put back when the mask is turned off.
-// The icon shadow is a dark rounded view behind the icon's image view whose own layer casts the shadow.
+// The icon shadow is a transparent picture with the shadow outside the icon's shape, under the icon's image view.
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <limits.h>
+#include <mach-o/dyld.h>
 #define TH "Themes"
 #define TH_TAG 0x54484D
 #define TH_FX_TAG 0x54484658
@@ -26,11 +28,19 @@ static NSDictionary<NSString *, NSString *> *thFiles;       // bundle identifier
 static NSCache *thImages; static BOOL thMask = YES;
 static UIImage *thMaskImage;                                 // the theme's icon mask, nil = none
 static UIImage *thOverlayImage;                              // AnemoneEffects/iPhoneOverlay*.png, nil = none
+static UIImage *thShadowImage;                               // transparent icon-shadow-<blur>@3x.png, nil = none
+static NSCache *thShadowImages;                              // name -> shadow image
 static char thOrigMaskKey, thOwnMaskKey;                    // on the icon image view: its mask before ours, and ours
 static BOOL thShowShadow;
 static double thShadowOpacity = 0.35, thShadowBlur = 6.0, thShadowY = 3.0;
 static char thShadowKey;                                     // on SBIconView: the dark view behind the icon
 static NSString *thFolder(void) { return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Themes"]; }
+// A picture in this app's bundle (the tweak runs in the app; SpringBoard reads the file through the bridge).
+static NSString *thAppResource(NSString *name) {
+    char path[PATH_MAX]; uint32_t size = sizeof(path);
+    if (_NSGetExecutablePath(path, &size) != 0) return nil;
+    return [[@(path) stringByDeletingLastPathComponent] stringByAppendingPathComponent:name];
+}
 
 // com.apple.mobilesafari-large@3x~iphone.png -> com.apple.mobilesafari
 static NSString *thName(NSString *file) {
@@ -79,7 +89,15 @@ static void thRead(void) {
     id yPref = rl_pref(TH, "shadowY"); thShadowY = yPref ? [yPref doubleValue] : 3.0;
     if (thShadowOpacity < 0.0) thShadowOpacity = 0.0; if (thShadowOpacity > 1.0) thShadowOpacity = 1.0;
     if (thShadowBlur < 0.0) thShadowBlur = 0.0;
-    if (thShowShadow) NSLog(@"[Themes] icon shadow: %.0f%%, blur %.1f pt, down %.1f pt", thShadowOpacity * 100.0, thShadowBlur, thShadowY);
+    int shadowBlur = (int)(thShadowBlur + 0.5); if (shadowBlur < 2) shadowBlur = 2; if (shadowBlur > 20) shadowBlur = 20; if (shadowBlur & 1) shadowBlur = shadowBlur < 19 ? shadowBlur + 1 : 20;
+    thShadowImage = nil;
+    if (thShowShadow && thShadowOpacity > 0.0) {
+        NSString *name = [NSString stringWithFormat:@"icon-shadow-%d@3x.png", shadowBlur];
+        NSString *path = thAppResource(name);
+        if (path) { thShadowImage = [thShadowImages objectForKey:name]; if (!thShadowImage) { thShadowImage = [UIImage imageWithContentsOfFile:path]; if (thShadowImage) [thShadowImages setObject:thShadowImage forKey:name]; } }
+        if (!thShadowImage) NSLog(@"[Themes] shadow image missing: %@", name);
+    }
+    if (thShowShadow) NSLog(@"[Themes] icon shadow: %.0f%%, blur %d pt, down %.1f pt", thShadowOpacity * 100.0, shadowBlur, thShadowY);
     NSMutableDictionary *files = [NSMutableDictionary dictionary], *sizes = [NSMutableDictionary dictionary]; thMask = YES; thMaskImage = nil; thOverlayImage = nil;
     NSString *theme = rl_pref_string(TH, "theme"); if (!theme.length || [theme isEqualToString:@"None"]) { thFiles = nil; return; }
     NSString *base = [thFolder() stringByAppendingPathComponent:theme.lastPathComponent];
@@ -126,29 +144,29 @@ static void thMaskOn(UIView *under) {
 static void thMaskFor(UIView *view) {
     @try { UIView *under = [view _iconImageView]; if (under) thMaskOn(under); } @catch (NSException *e) { NSLog(@"[Themes] mask: %@", e); }
 }
-// A solid dark rounded view of the icon's size, below the icon's image view. The icon hides the view itself; only the
-// shadow of its layer is seen, outside the icon. Its own rounded background gives the shadow the icon's shape.
+// A transparent shadow picture, larger than the icon, below the icon's image view. The picture has no paint inside the
+// icon's rounded square; only the soft shadow outside it, so transparent icons and folders show no dark fill.
 static void thShadowOn(UIView *view, UIView *under) {
-    UIView *shadow = (UIView *)objc_getAssociatedObject(view, &thShadowKey);
-    if (!thShowShadow || thShadowOpacity <= 0.0) {
+    UIImageView *shadow = (UIImageView *)objc_getAssociatedObject(view, &thShadowKey);
+    if (!thShowShadow || !thShadowImage || thShadowOpacity <= 0.0) {
         if (shadow) { [shadow removeFromSuperview]; objc_setAssociatedObject(view, &thShadowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
         return;
     }
     UIView *parent = under.superview; if (!parent) return;
     if (!shadow) {
-        shadow = [[UIView alloc] initWithFrame:under.frame];
-        shadow.backgroundColor = [UIColor blackColor]; shadow.userInteractionEnabled = NO;
+        shadow = [[UIImageView alloc] initWithFrame:under.frame];
+        shadow.contentMode = UIViewContentModeScaleToFill; shadow.userInteractionEnabled = NO;
         shadow.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(view, &thShadowKey, shadow, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    CGRect f = under.frame;
+    // The picture is 384 px (128 pt at @3x) with the 180 px (60 pt) icon shape 102 px (34 pt) inside each edge.
+    CGFloat pad = under.bounds.size.width * (102.0 / 180.0);
+    CGRect f = CGRectInset(under.frame, -pad, -pad);
+    f.origin.y += thShadowY;
     if (!CGRectEqualToRect(shadow.frame, f)) shadow.frame = f;
     if (shadow.superview != parent) { [shadow removeFromSuperview]; [parent insertSubview:shadow belowSubview:under]; }
-    CALayer *layer = shadow.layer;
-    layer.cornerRadius = under.bounds.size.width * 0.2237;
-    layer.shadowOpacity = (float)thShadowOpacity;
-    layer.shadowRadius = (float)thShadowBlur;
-    layer.shadowOffset = CGSizeMake(0, thShadowY);
+    shadow.image = thShadowImage;
+    shadow.alpha = (CGFloat)thShadowOpacity;
 }
 static void thShadowFor(UIView *view) {
     @try { UIView *under = [view _iconImageView]; if (under) thShadowOn(view, under); } @catch (NSException *e) { NSLog(@"[Themes] shadow: %@", e); }
@@ -205,7 +223,7 @@ static void thAll(void) { @try { for (UIView *v in rl_find_views("SBIconView")) 
 %end
 
 %ctor {
-    thImages = [NSCache new]; thRead();
+    thImages = [NSCache new]; thShadowImages = [NSCache new]; thRead();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (thFiles.count || thMaskImage || thOverlayImage || thShowShadow) thAll(); });
     rl_pref_changed(TH, ^{ thRead(); thAll(); });
     %init;
